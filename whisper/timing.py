@@ -32,7 +32,11 @@ def median_filter(x: torch.Tensor, filter_width: int):
     ), "`filter_width` should be an odd number"
 
     result = None
-    x = F.pad(x, (filter_width // 2, filter_width // 2, 0, 0), mode="reflect")
+    # Only the last dimension is padded. Flatten the leading dimensions to use
+    # the 1D reflection padding operator, which also supports DLC tensors.
+    leading_shape = x.shape[:-1]
+    x = F.pad(x.reshape(1, -1, x.shape[-1]), (pad_width, pad_width), mode="reflect")
+    x = x.reshape(*leading_shape, x.shape[-1])
     if x.is_cuda:
         try:
             from .triton_ops import median_filter_cuda
@@ -148,7 +152,7 @@ def dtw(x: torch.Tensor) -> np.ndarray:
                 "falling back to a slower DTW implementation..."
             )
 
-    return dtw_cpu(x.double().cpu().numpy())
+    return dtw_cpu(x.cpu().double().numpy())
 
 
 @dataclass
@@ -204,7 +208,8 @@ def find_alignment(
         hook.remove()
 
     # heads * tokens * frames
-    weights = torch.stack([QKs[_l][_h] for _l, _h in model.alignment_heads.indices().T])
+    heads = model.alignment_heads.cpu().nonzero().tolist()
+    weights = torch.stack([QKs[layer][head] for layer, head in heads])
     weights = weights[:, :, : num_frames // 2]
     weights = (weights * qk_scale).softmax(dim=-1)
     std, mean = torch.std_mean(weights, dim=-2, keepdim=True, unbiased=False)

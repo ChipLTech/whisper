@@ -84,6 +84,16 @@ def test_median_filter(shape):
         assert np.allclose(filtered, scipy_filtered)
 
 
+@pytest.mark.parametrize("shape", [(550,), (2, 550), (8, 24, 550), (2, 4, 24, 550)])
+def test_median_filter_dlc(shape):
+    if not hasattr(torch, "dlc") or not torch.dlc.is_available():
+        pytest.skip("DLC is unavailable")
+    x = torch.randn(shape, generator=torch.Generator().manual_seed(42))
+    expected = median_filter(x, 7)
+    actual = median_filter(x.to("dlc"), 7).cpu()
+    torch.testing.assert_close(actual, expected)
+
+
 @pytest.mark.requires_cuda
 @pytest.mark.parametrize("shape", shapes)
 def test_median_filter_equivalence(shape):
